@@ -6618,6 +6618,7 @@ togglePanorama(){
   },
   _masterStart(){
     if(this._masterTimer) return;
+    fetch('/api/sigmaster/last').then(r=>r.json()).then(j=>{this._serverSeq=j.n;}).catch(e=>console.error('last number',e));
     this._masterSync();
     this._masterTimer=setInterval(()=>this._masterSync(),15000);
   },
@@ -7403,7 +7404,9 @@ el('gp-conn-status', 'CONNECTED');
       d.wall_ns ? d.wall_ns / 1e6 : Date.now()
     );
     if ((d.cps||0) > 0 || this.sigBuf.length > 0) {
+      if (!this.sigBuf.length) this.sigTimes = [];
       this.sigBuf.push(d.cps||0);
+      this.sigTimes.push(d.wall_ns ? d.wall_ns / 1e6 : Date.now());
       if ((d.cps||0) === 0) {
         this.sigGapCount++;
       } else {
@@ -7414,41 +7417,23 @@ el('gp-conn-status', 'CONNECTED');
           this.sigBuf.pop();
         }
         if (this.sigBuf.length > 0) {
-          this.sigSeqNum++;
-          const peak = Math.max(...this.sigBuf);
-          const total = this.sigBuf.reduce((a, b) => a + b, 0);
-          const _wn = this._cpsWallNs || [];
-          const _ch = this.cpsHistory || [];
-          // Best-effort: map this sigBuf to the tail of cpsHistory
-          let _tStart = 0, _tEnd = 0;
-          const _sigLen = this.sigBuf.length;
-          if (_wn.length >= _sigLen && _ch.length >= _sigLen) {
-            // assume sigBuf is the most recent _sigLen cps samples
-            const _i0 = _ch.length - _sigLen;
-            _tStart = Number(_wn[_i0]) || 0;
-            _tEnd   = Number(_wn[_ch.length - 1]) || 0;
-          }
-          const entry = {
+          this.sigSeqNum = Math.max(this.sigSeqNum, Number(localStorage.getItem('ctw_sigseq'))||0, this._serverSeq||0) + 1;
+          try { localStorage.setItem('ctw_sigseq', this.sigSeqNum); } catch (e) {}
+          const start = Math.round(this.sigTimes[0]);
+          const end = Math.round(this.sigTimes[this.sigBuf.length - 1]);
+          const live = Math.abs(Date.now() - end) < 600000;
+          this._renderSig({
             n: this.sigSeqNum,
             len: this.sigBuf.length,
-            peak,
-            total,
+            peak: Math.max(...this.sigBuf),
+            total: this.sigBuf.reduce((a, b) => a + b, 0),
             seq: this.sigBuf.slice(),
-            t: new Date().toLocaleTimeString(),
-            ts: Date.now(),
-            wall_ns_start: _tStart,
-            wall_ns_end: _tEnd
-          };
-          const visible = entry.seq.filter(v => v > 0).length;
-          if (visible < 4) {
-            this.sigPending.push(entry);
-          } else {
-            if (this.sigPending.length) {
-              this._renderCombinedSig(this.sigPending);
-              this.sigPending = [];
-            }
-            this._renderSig(entry);
-          }
+            t: new Date(start).toLocaleTimeString() + (live ? '' : ' (not live)'),
+            ts: start,
+            end_ms: end,
+            wall_ns_start: start * 1e6,
+            wall_ns_end: end * 1e6
+          });
         }
         this.sigBuf = [];
         this.sigGapCount = 0;
