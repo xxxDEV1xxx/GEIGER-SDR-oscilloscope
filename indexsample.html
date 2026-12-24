@@ -3428,7 +3428,7 @@ _lastDisplayedDrStr: null,
   _tlCpsTicks:[],
   _tlSigCol:'',
   _tlEvtCol:[],
-  sigBuf: [], sigGapCount: 0, sigSeqNum: 0, sigLedger: (()=>{try{return JSON.parse((localStorage.getItem('ctw_sigledger')||'[]').replace(/\u00e2\u20ac\u201c/g,'-'));}catch(e){return [];}})(),
+  sigBuf: [], sigGapCount: 0, sigSeqNum: 0, sigLedger: (()=>{try{return JSON.parse((localStorage.getItem('ctw_sigledger2')||'[]').replace(/\u00e2\u20ac\u201c/g,'-'));}catch(e){return [];}})(),
   init(){
     this._masterStart();
     this.canvas = document.getElementById('gp-canvas');
@@ -6603,7 +6603,7 @@ togglePanorama(){
   _masterOpen(){
     if(this._masterP) return this._masterP;
     this._masterP=new Promise((ok,fail)=>{
-      const rq=indexedDB.open('ctw_sig_master',1);
+      const rq=indexedDB.open('ctw_sig_master2',1);
       rq.onupgradeneeded=()=>{
         const db=rq.result;
         db.createObjectStore('meta').put(new Date().toISOString(),'started');
@@ -7592,10 +7592,11 @@ _fpProcessReading(dr, wallMs) {
     return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
   },
   _renderSig(entry) {
+    if(!entry.rec){ entry.rec=Date.now(); if(!entry.ts){ entry.ts=entry.rec; entry.tsSrc='recorded'; } }
     entry.d=this._sigDate(entry);
     this._masterAdd(entry);
     this.sigLedger.unshift(entry);
-    try{localStorage.setItem('ctw_sigledger',JSON.stringify(this.sigLedger.slice(0,500)));}catch(e){}
+    try{localStorage.setItem('ctw_sigledger2',JSON.stringify(this.sigLedger.slice(0,500)));}catch(e){}
     this._tlSig(entry);
     this._checkRecur(entry);
     if (this.sigLedger.length > 500) this.sigLedger.pop();
@@ -7637,6 +7638,7 @@ _fpProcessReading(dr, wallMs) {
       n: entries[0].n + '-' + entries[entries.length - 1].n,
       peak,
       seq: combinedSeq,
+      ts: entries[0].ts,
       d: this._sigDate(entries[0]),
       t: entries[0].t
     };
